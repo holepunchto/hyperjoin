@@ -115,15 +115,12 @@ class TestPeer extends ReadyResource {
 
     const keyPair = await this.store.createKeyPair('replicator')
 
-    this.replicator = new Replicator(
-      (stream) => this.store.replicate(stream),
-      topicOf || this._topicOf.bind(this),
-      {
-        manual: true,
-        keyPair,
-        ...opts
-      }
-    )
+    this.replicator = new Replicator((stream) => this.store.replicate(stream), {
+      manual: true,
+      keyPair,
+      topicOf: topicOf || this._topicOf.bind(this),
+      ...opts
+    })
 
     await this.replicator.ready()
   }

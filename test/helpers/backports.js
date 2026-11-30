@@ -75,15 +75,12 @@ async function spawnPeer(t, opts = {}) {
   const sessions = []
   const keyPair = await store.createKeyPair('replicator')
 
-  const replicator = new Replicator(
-    (stream) => store.replicate(stream),
-    opts.topicOf || ((discoveryKey) => topicOf(sessions, discoveryKey)),
-    {
-      manual: true,
-      keyPair,
-      ...opts
-    }
-  )
+  const replicator = new Replicator((stream) => store.replicate(stream), {
+    manual: true,
+    keyPair,
+    topicOf: (discoveryKey) => topicOf(sessions, discoveryKey),
+    ...opts
+  })
 
   await replicator.ready()
 

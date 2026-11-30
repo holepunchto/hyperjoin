@@ -78,11 +78,7 @@ test('scan().connected resolves when a peer is acquired', async (t) => {
 test('scan() deduplicates active scans by topic', async (t) => {
   const testnet = await createTestnet()
   const { bootstrap } = testnet
-  const replicator = new Replicator(
-    () => {},
-    () => null,
-    { bootstrap, manual: true }
-  )
+  const replicator = new Replicator(() => {}, { bootstrap, manual: true })
   const topic = b4a.alloc(32, 1)
 
   await replicator.ready()

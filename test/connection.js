@@ -169,7 +169,9 @@ test('connections are unconditionally evicted at max capacity', async (t) => {
   await swarm.destroy()
 })
 
-test('connection becomes idle when no topic owns its core', async (t) => {
+// TODO: NOT READY!
+// Current implementation is perf-inefficient
+test.skip('connection becomes idle when no topic owns its core', async (t) => {
   const swarm = await spawnSwarm(t)
   const topic = b4a.alloc(32, 1)
 

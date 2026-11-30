@@ -28,17 +28,17 @@ const ERR_SUSPEND = 'SuspendDrop'
 const ERR_MAXPEERS = 'MaxPeersCap'
 
 module.exports = class Replicator extends ReadyResource {
-  constructor(onreplicate, topicOf, opts = {}) {
+  constructor(onreplicate, opts = {}) {
     super()
 
     if (typeof onreplicate !== 'function') throw new Error('function `onreplicate` required')
-    if (typeof topicOf !== 'function') throw new Error('function `topicOf` required')
 
     const {
       seed = null,
       keyPair = DHT.keyPair(seed),
 
       relayThrough,
+      topicOf = null,
       minConnections = MIN_CONNECTIONS,
       maxConnections = MAX_CONNECTIONS,
       maxParallel,

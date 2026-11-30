@@ -8,11 +8,7 @@ const { toHex } = b4a
 test('join() waits for a prior leave() on slow unannounce', async (t) => {
   const testnet = await createTestnet()
   const { bootstrap } = testnet
-  const replicator = new Replicator(
-    () => {},
-    () => null,
-    { bootstrap, manual: true }
-  )
+  const replicator = new Replicator(() => {}, { bootstrap, manual: true })
   const topic = b4a.alloc(32, 1)
 
   await replicator.ready()
@@ -50,11 +46,7 @@ test('join() waits for a prior leave() on slow unannounce', async (t) => {
 test('replicator.close() waits for a replaced closing session', async (t) => {
   const testnet = await createTestnet()
   const { bootstrap } = testnet
-  const replicator = new Replicator(
-    () => {},
-    () => null,
-    { bootstrap, manual: true }
-  )
+  const replicator = new Replicator(() => {}, { bootstrap, manual: true })
   const topic = b4a.alloc(32, 1)
 
   await replicator.ready()
@@ -98,11 +90,7 @@ test('replicator.close() waits for a replaced closing session', async (t) => {
 test('replicator.suspend() waits for a replaced closing session', async (t) => {
   const testnet = await createTestnet()
   const { bootstrap } = testnet
-  const replicator = new Replicator(
-    () => {},
-    () => null,
-    { bootstrap, manual: true }
-  )
+  const replicator = new Replicator(() => {}, { bootstrap, manual: true })
   const topic = b4a.alloc(32, 1)
 
   await replicator.ready()
@@ -146,11 +134,7 @@ test('replicator.suspend() waits for a replaced closing session', async (t) => {
 test('closing a replacement session waits for the session it replaced', async (t) => {
   const testnet = await createTestnet()
   const { bootstrap } = testnet
-  const replicator = new Replicator(
-    () => {},
-    () => null,
-    { bootstrap, manual: true }
-  )
+  const replicator = new Replicator(() => {}, { bootstrap, manual: true })
   const topic = b4a.alloc(32, 1)
 
   await replicator.ready()

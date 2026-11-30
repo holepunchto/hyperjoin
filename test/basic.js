@@ -22,11 +22,11 @@ test('default keypair from corestore', async (t) => {
   const { bootstrap } = testnet
   const store = new Corestore(await t.tmp(), { primaryKey: seedA, unsafe: true })
   const keyPair = await store.createKeyPair('replicator')
-  const replicator = await new Replicator(
-    (stream) => store.replicate(stream),
-    () => null,
-    { keyPair, bootstrap, manual: true }
-  )
+  const replicator = await new Replicator((stream) => store.replicate(stream), {
+    keyPair,
+    bootstrap,
+    manual: true
+  })
 
   await replicator.ready()
 
@@ -199,16 +199,12 @@ test('dialer is resumed after suspend', async (t) => {
 test('regression: suspend() holds dials until resume()', async (t) => {
   const store = new Corestore(await t.tmp())
   const keyPair = await store.createKeyPair('replicator')
-  const replicator = new Replicator(
-    (stream) => store.replicate(stream),
-    () => null,
-    {
-      keyPair,
-      bootstrap: [],
-      manual: true,
-      jitter: 0
-    }
-  )
+  const replicator = new Replicator((stream) => store.replicate(stream), {
+    keyPair,
+    bootstrap: [],
+    manual: true,
+    jitter: 0
+  })
   await replicator.ready()
 
   const topic = b4a.alloc(32, 1)
@@ -258,11 +254,11 @@ test('suspend resets dial attempts of dropped connections', async (t) => {
 })
 
 test('replicator enables dialer throttle', async (t) => {
-  const replicator = new Replicator(
-    () => {},
-    () => null,
-    { bootstrap: [], minConnections: 2, maxConnections: 2 }
-  )
+  const replicator = new Replicator(() => {}, {
+    bootstrap: [],
+    minConnections: 2,
+    maxConnections: 2
+  })
 
   t.is(replicator.dialer._want(), 2)
 
@@ -270,16 +266,12 @@ test('replicator enables dialer throttle', async (t) => {
 })
 
 test('holepunch failure switches the peer to relaying', async (t) => {
-  const replicator = new Replicator(
-    () => {},
-    () => null,
-    {
-      bootstrap: [],
-      manual: true,
-      jitter: 0,
-      relayThrough: b4a.alloc(32, 7)
-    }
-  )
+  const replicator = new Replicator(() => {}, {
+    bootstrap: [],
+    manual: true,
+    jitter: 0,
+    relayThrough: b4a.alloc(32, 7)
+  })
   await replicator.ready()
 
   replicator.dht.connect = () => {
@@ -351,11 +343,7 @@ test('regression: Dialer.flush() resolves when replicator suspends', async (t) =
 })
 
 test('network coming back online resets dial backoff', async (t) => {
-  const replicator = new Replicator(
-    () => {},
-    () => null,
-    { bootstrap: [], manual: true }
-  )
+  const replicator = new Replicator(() => {}, { bootstrap: [], manual: true })
   await replicator.ready()
 
   const before = replicator.dialer.lookup(b4a.alloc(32, 1))
@@ -390,11 +378,7 @@ test('network coming back online resets dial backoff', async (t) => {
 test('ready does not wait for the server to listen', async (t) => {
   const testnet = await createTestnet()
   const { bootstrap } = testnet
-  const replicator = new Replicator(
-    () => {},
-    () => null,
-    { bootstrap }
-  )
+  const replicator = new Replicator(() => {}, { bootstrap })
 
   await replicator.ready()
 
@@ -413,11 +397,7 @@ test('pinned session announces only once the server is listening', async (t) => 
   const testnet = await createTestnet()
   const { bootstrap } = testnet
 
-  const replicator = new Replicator(
-    () => {},
-    () => null,
-    { bootstrap, manual: true }
-  )
+  const replicator = new Replicator(() => {}, { bootstrap, manual: true })
   const topic = b4a.alloc(32, 1)
 
   let release = null
@@ -459,11 +439,7 @@ test('failed listen ignores error and nothing announces', async (t) => {
   // creates a defunct replicator
   await dht.destroy()
 
-  const replicator = new Replicator(
-    () => {},
-    () => null,
-    { dht }
-  )
+  const replicator = new Replicator(() => {}, { dht })
   const topic = b4a.alloc(32, 1)
 
   // This test is not entierly valid;
@@ -490,16 +466,12 @@ test('failed listen ignores error and nothing announces', async (t) => {
 test('regression: suspend does not count a dial still waiting to start', async (t) => {
   const store = new Corestore(await t.tmp())
   const keyPair = await store.createKeyPair('replicator')
-  const replicator = new Replicator(
-    (stream) => store.replicate(stream),
-    () => null,
-    {
-      keyPair,
-      bootstrap: [],
-      manual: true,
-      jitter: 100
-    }
-  )
+  const replicator = new Replicator((stream) => store.replicate(stream), {
+    keyPair,
+    bootstrap: [],
+    manual: true,
+    jitter: 100
+  })
   await replicator.ready()
 
   const topic = b4a.alloc(32, 1)
@@ -524,20 +496,16 @@ test('regression: suspend does not count a dial waiting on the firewall', async 
 
   const store = new Corestore(await t.tmp())
   const keyPair = await store.createKeyPair('replicator')
-  const replicator = new Replicator(
-    (stream) => store.replicate(stream),
-    () => null,
-    {
-      keyPair,
-      bootstrap: [],
-      manual: true,
-      jitter: 0,
-      firewall: async () => {
-        await gate
-        return false
-      }
+  const replicator = new Replicator((stream) => store.replicate(stream), {
+    keyPair,
+    bootstrap: [],
+    manual: true,
+    jitter: 0,
+    firewall: async () => {
+      await gate
+      return false
     }
-  )
+  })
   await replicator.ready()
 
   const topic = b4a.alloc(32, 1)
@@ -566,16 +534,12 @@ test('regression: suspend does not count a dial waiting on the firewall', async 
 test('regression: suspend does not count a dial it cancels', async (t) => {
   const store = new Corestore(await t.tmp())
   const keyPair = await store.createKeyPair('replicator')
-  const replicator = new Replicator(
-    (stream) => store.replicate(stream),
-    () => null,
-    {
-      keyPair,
-      bootstrap: [],
-      manual: true,
-      jitter: 0
-    }
-  )
+  const replicator = new Replicator((stream) => store.replicate(stream), {
+    keyPair,
+    bootstrap: [],
+    manual: true,
+    jitter: 0
+  })
   await replicator.ready()
 
   const topic = b4a.alloc(32, 1)
@@ -631,12 +595,5 @@ test('dialer stops at minConnections', async (t) => {
 })
 
 test('maxConnections lower than minConnections throws', (t) => {
-  t.exception(
-    () =>
-      new Replicator(
-        () => {},
-        () => null,
-        { minConnections: 2, maxConnections: 1 }
-      )
-  )
+  t.exception(() => new Replicator(() => {}, { minConnections: 2, maxConnections: 1 }))
 })

@@ -27,7 +27,7 @@ const groups = {
   ]
 }
 
-const hyperjoin = new Hyperjoin(onreplicate, topicOf, { keyPair })
+const hyperjoin = new Hyperjoin(onreplicate, { keyPair, topicOf })
 
 for (const name in groups) {
   hyperjoin.join(toTopic(name))
@@ -114,11 +114,9 @@ op.complete.then(() => {
 
 ## API
 
-### `new Hyperjoin(onreplicate, topicOf, opts)`
+### `new Hyperjoin(onreplicate, opts)`
 
 `onreplicate(stream)` forward the stream to corestore
-
-`topicOf(discoveryKey)` return the topic owning an open core, or `null` when unknown or closed.
 
 Options:
 
@@ -137,6 +135,7 @@ const opts = {
   maxParallel: 3, // max parallel outbound dials
   minActiveTime: 30000, // prevent rotation after activation
   gcIdleTime: 30000, // leave topics when idle time exceeded (`evicted` event)
+  topicOf: null, // resolve topic of core, provide `(discoveryKey) => topic` to let GC reclaim connections of inactive topics
 
   // Transport
 
