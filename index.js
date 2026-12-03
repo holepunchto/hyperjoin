@@ -286,11 +286,14 @@ module.exports = class Replicator extends ReadyResource {
   }
 
   async _beginSuspension({ log = noop } = {}) {
+    const suspending = [this.dialer.suspend()]
+
     this._cancelInflight()
     await this.flush()
 
+    suspending.push(this.server.suspend({ log }))
+
     const pending = []
-    const suspending = [this.server.suspend({ log }), this.dialer.suspend()]
 
     for (const session of this.sessions.values()) {
       suspending.push(session.suspend({ log }))
