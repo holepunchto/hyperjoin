@@ -668,3 +668,31 @@ test('a peer that comes due during refresh() is scheduled', (t) => {
 
   t.is(dialer._scheduled, peer._nextAt)
 })
+
+test('suspend() cancels dials', async (t) => {
+  const ctx = spawnDialer(t, { jitter: 1000 })
+  const { dialer } = ctx
+
+  spawnPeer(ctx, 1)
+  dialer.suspend()
+
+  await new Promise((resolve) => setImmediate(resolve))
+
+  t.is(dialer.inflight, 0)
+})
+
+test('suspend() releases pending flush requests', async (t) => {
+  const ctx = spawnDialer(t, { suspended: true })
+  const { dialer } = ctx
+
+  const now = Date.now()
+  spawnPeer(ctx, 1, now)
+
+  dialer.resume(now - 1) // peer not yet due, not dialed
+  const flushed = dialer.flush(now)
+
+  await dialer.suspend()
+  await flushed
+
+  t.pass()
+})
