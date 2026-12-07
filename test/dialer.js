@@ -57,11 +57,11 @@ test('refresh() garbage collects expired entries', async (t) => {
   dialer.refresh(T0)
   t.is(dialer.peers.size, 1, 'peer retained')
 
-  dialer.refresh(peer.expiresAt)
+  dialer.refresh(peer.expiresAt - 1)
   t.is(dialer.peers.size, 1, 'still retained')
 
-  dialer.refresh(peer.expiresAt + 1)
-  t.is(dialer.peers.size, 0, 'peer garbage collected')
+  dialer.refresh(peer.expiresAt)
+  t.is(dialer.peers.size, 0, 'collected at the boundary')
 })
 
 test('does not garbage collect connected peers', async (t) => {
@@ -591,7 +591,7 @@ test('peer not yet due is scheduled', (t) => {
 
   dialer.resume(now - 1) // 'now' read before the peer became due
 
-  t.is(dialer._scheduled, peer._nextAt)
+  t.is(dialer._scheduled, peer.retryAt)
 })
 
 test('gc fully releases an expired peer', (t) => {
