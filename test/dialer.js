@@ -787,6 +787,51 @@ test('a peer due only for expiry still schedules a wake', (t) => {
   t.is(dialer._scheduled, peer.expiresAt, 'wake armed for the expiry')
 })
 
+test('flush() resolves for a peer scheduled on two topics', async (t) => {
+  const OTHER = b4a.alloc(32, 2)
+  const ctx = spawnDialer(t, { suspended: true })
+  const { dialer } = ctx
+
+  dialer.topicEnable(OTHER)
+  dialer.seen({ publicKey: asKey(1) }, TOPIC, T0)
+  dialer.seen({ publicKey: asKey(1) }, OTHER, T0)
+
+  dialer.resume(T0)
+  await dialer.flush(T0)
+
+  t.is(ctx.dialed.length, 1, 'one dial settled both topics')
+})
+
+test('flush() is not released by a dial on another topic', async (t) => {
+  const OTHER = b4a.alloc(32, 2)
+  const wants = { [toHex(TOPIC)]: 0, [toHex(OTHER)]: 1 }
+
+  let onConnect = null
+  const connected = new Promise((resolve) => {
+    onConnect = resolve
+  })
+
+  const ctx = spawnDialer(t, {
+    handlers: { want: (topic) => wants[topic] },
+    onsettle: () => onConnect()
+  })
+  const { dialer } = ctx
+
+  dialer.topicEnable(OTHER)
+
+  dialer.seen({ publicKey: asKey(1) }, TOPIC, T0)
+
+  let flushes = 0
+  dialer.flush(T0).then(() => flushes++)
+
+  dialer.seen({ publicKey: asKey(2) }, TOPIC, T0)
+  dialer.seen({ publicKey: asKey(2) }, OTHER, T0)
+
+  await connected
+  t.ok(ctx.connected.has(toHex(asKey(2))), 'peer 2 connected through topic B')
+  t.is(flushes, 0, 'flush pending: peer 1 was never attempted')
+})
+
 function spawnDialer(
   t,
   {
