@@ -684,19 +684,107 @@ test('connected peer is removed from the expiration queue', async (t) => {
 })
 
 test('incoming peer is tracked for gc but never queued for dialing', (t) => {
+  const OTHER = b4a.alloc(32, 2)
   const ctx = spawnDialer(t)
   const { dialer } = ctx
 
+  dialer.topicEnable(OTHER)
   spawnPeer(ctx, 1, T0) // announced peer, creates the topic queue
+  dialer.seen({ publicKey: asKey(1) }, OTHER, T0)
+
   const peer = dialer.lookup(asKey(2)) // server path: no seen(), no topic
 
-  const queue = dialer._queues.get(toHex(TOPIC))
-
   t.is(peer._topics.size, 0, 'no topic for an incoming peer')
-  t.absent(queue.peers.has(peer), 'not in the dial queue')
+  t.is(dialer._queues.size, 2, 'both dial queues are present to check')
+
+  for (const queue of dialer._queues.values()) {
+    t.absent(queue.peers.has(peer), 'not in a dial queue')
+  }
 
   t.ok(dialer._expiries.has(peer), 'tracked by gc')
   t.is(dialer._expiries.first(), peer, 'ahead of announced peers, on its grace period')
+})
+
+test('disconnected peer returns to the expiration queue', async (t) => {
+  const ctx = spawnDialer(t)
+  const { dialer, connected } = ctx
+
+  const peer = spawnPeer(ctx, 1, T0)
+
+  dialer.refresh(T0)
+  await dialer.flush(T0)
+
+  t.ok(peer.connected, 'dial settled as connected')
+
+  connected.delete(toHex(peer.publicKey))
+  peer.markDisconnected(true, null, T0 + 1000)
+  dialer.reschedule(peer)
+
+  t.ok(dialer._expiries.has(peer), 'disconnected peer is gc tracked again')
+})
+
+test('connected peer leaves every dial queue it was in', async (t) => {
+  const OTHER = b4a.alloc(32, 2)
+  const ctx = spawnDialer(t)
+  const { dialer, connected } = ctx
+
+  dialer.topicEnable(OTHER)
+  const peer = spawnPeer(ctx, 1, T0)
+  dialer.seen({ publicKey: asKey(1) }, OTHER, T0)
+
+  const queues = [dialer._queues.get(toHex(TOPIC)), dialer._queues.get(toHex(OTHER))]
+
+  for (const queue of queues) t.ok(queue.peers.has(peer), 'queued on both topics')
+
+  dialer.refresh(T0)
+  await dialer.flush(T0)
+
+  t.ok(peer.connected, 'dial settled as connected')
+  for (const queue of queues) t.absent(queue.peers.has(peer), 'left both topics')
+
+  connected.delete(toHex(peer.publicKey))
+  peer.markDisconnected(true, null, T0 + 1000)
+  dialer.reschedule(peer)
+
+  for (const queue of queues) t.ok(queue.peers.has(peer), 'requeued on both topics')
+})
+
+test('banned peer leaves every dial queue it was in', (t) => {
+  const OTHER = b4a.alloc(32, 2)
+  const ctx = spawnDialer(t)
+  const { dialer } = ctx
+
+  dialer.topicEnable(OTHER)
+  const peer = spawnPeer(ctx, 1, T0)
+  dialer.seen({ publicKey: asKey(1) }, OTHER, T0)
+
+  const queues = [dialer._queues.get(toHex(TOPIC)), dialer._queues.get(toHex(OTHER))]
+
+  for (const queue of queues) t.ok(queue.peers.has(peer), 'queued on both topics')
+
+  peer.setBanned('hammering', T0)
+  dialer.reschedule(peer)
+
+  t.is(peer._topics.size, 0, 'ban cleared the topics')
+  for (const queue of queues) t.absent(queue.peers.has(peer), 'left both topics')
+})
+
+test('a peer due only for expiry still schedules a wake', (t) => {
+  const ctx = spawnDialer(t, { suspended: true })
+  const { dialer } = ctx
+
+  const peer = spawnPeer(ctx, 1, T0)
+  peer.markAttempt(true)(true, 'ETIMEDOUT', T0)
+
+  // backoff past the expiry, so retryAt alone would never wake it
+  peer.attemptedAt = peer.expiresAt + 60_000
+  dialer.reschedule(peer)
+
+  t.ok(peer.retryAt > peer.expiresAt, 'retry is beyond the expiry')
+
+  dialer.resume(T0)
+
+  t.is(dialer._scheduled, peer.expiresAt, 'wake armed for the expiry')
 })
 
 function spawnDialer(
