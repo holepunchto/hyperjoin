@@ -300,6 +300,58 @@ test('a retry due during a dial is re-scheduled', async (t) => {
   t.absent(dialer._refreshTimer, 'no more work scheduled')
 })
 
+// TODO: this should be general rule of not dialing;
+// want(topic) controls prioritization
+
+test('want(topic) of 0 dials nothing', async (t) => {
+  const ctx = spawnDialer(t, { suspended: true, handlers: { want: () => 0 } })
+  const { dialer, dialed } = ctx
+
+  for (let n = 1; n <= 5; n++) spawnPeer(ctx, n, T0)
+
+  dialer.resume(T0)
+  await dialer.flush(T0)
+
+  t.is(dialed.length, 0, 'no dials')
+})
+
+test('want(topic) of 1 dials a single peer', async (t) => {
+  const ctx = spawnDialer(t, {
+    suspended: true,
+    handlers: { want: () => 1 - ctx.connected.size }
+  })
+  const { dialer, dialed } = ctx
+
+  for (let n = 1; n <= 5; n++) spawnPeer(ctx, n, T0)
+
+  dialer.resume(T0)
+  await dialer.flush(T0)
+
+  t.is(dialed.length, 1, 'one dial')
+})
+
+test('want(topic) is budgeted per topic', async (t) => {
+  const OTHER = b4a.alloc(32, 2)
+  const ctx = spawnDialer(t, {
+    suspended: true,
+    handlers: { want: (topic) => (topic === toHex(OTHER) ? 1 : 0) }
+  })
+  const { dialer, dialed } = ctx
+
+  dialer.topicEnable(OTHER)
+  dialer.seen({ publicKey: asKey(1) }, TOPIC, T0)
+  dialer.seen({ publicKey: asKey(2) }, OTHER, T0)
+
+  dialer.resume(T0)
+  await dialer.flush(T0)
+
+  t.alike(
+    dialed.map((p) => p.publicKey[0]),
+    [2],
+    'only the funded topic dialed'
+  )
+})
+
 test('Dialer throttles when host is at max capacity', async (t) => {
   let cap = 2
   let calls = 0
@@ -530,6 +582,123 @@ test('suspend after resetBackoff() does not underflow attempts', async (t) => {
   t.is(peer._outboundAttempts, 0)
 })
 
+test('peer not yet due is scheduled', (t) => {
+  const ctx = spawnDialer(t, { suspended: true })
+  const { dialer } = ctx
+
+  const now = Date.now()
+  const peer = spawnPeer(ctx, 1, now)
+
+  dialer.resume(now - 1) // 'now' read before the peer became due
+
+  t.is(dialer._scheduled, peer._nextAt)
+})
+
+test('gc fully releases an expired peer', (t) => {
+  for (const banned of [false, true]) {
+    const label = banned ? 'banned' : 'unbanned'
+    const ctx = spawnDialer(t, { handlers: { want: () => 0 } })
+    const { dialer } = ctx
+
+    const peer = spawnPeer(ctx, 1, T0)
+
+    if (banned) {
+      peer.setBanned('test', T0)
+      dialer.reschedule(peer)
+    }
+
+    dialer.refresh(peer.expiresAt + 1)
+
+    t.is(dialer.peers.size, 0, `${label}: released from peers`)
+    t.absent(dialer._expiries.has(peer), `${label}: released from expiries`)
+
+    for (const queue of dialer._queues.values()) {
+      t.absent(queue.peers.has(peer), `${label}: released from queue`)
+    }
+  }
+})
+
+test('connected peer is removed from the dial queue', async (t) => {
+  const ctx = spawnDialer(t)
+  const { dialer } = ctx
+
+  const peer = spawnPeer(ctx, 1, T0)
+  const queue = dialer._queues.get(toHex(TOPIC))
+
+  t.ok(queue.peers.has(peer), 'queued before the dial')
+
+  dialer.refresh(T0)
+  await dialer.flush(T0)
+
+  t.ok(peer.connected, 'dial settled as connected')
+  t.absent(queue.peers.has(peer), 'connected peer left the dial queue')
+})
+
+test('banned peer is removed from the dial queue', (t) => {
+  const ctx = spawnDialer(t)
+  const { dialer } = ctx
+
+  const peer = spawnPeer(ctx, 1, T0)
+  const queue = dialer._queues.get(toHex(TOPIC))
+
+  t.ok(queue.peers.has(peer), 'queued before the ban')
+
+  peer.setBanned('hammering', T0)
+  dialer.reschedule(peer)
+
+  t.absent(queue.peers.has(peer), 'banned peer left the dial queue')
+})
+
+test('disconnected peer returns to the dial queue', async (t) => {
+  const ctx = spawnDialer(t)
+  const { dialer, connected } = ctx
+
+  const peer = spawnPeer(ctx, 1, T0)
+  const queue = dialer._queues.get(toHex(TOPIC))
+
+  dialer.refresh(T0)
+  await dialer.flush(T0)
+
+  t.ok(peer.connected, 'dial settled as connected')
+
+  connected.delete(toHex(peer.publicKey))
+  peer.markDisconnected(true, null, T0 + 1000)
+  dialer.reschedule(peer)
+
+  t.ok(queue.peers.has(peer), 'disconnected peer is queued again')
+})
+
+test('connected peer is removed from the expiration queue', async (t) => {
+  const ctx = spawnDialer(t)
+  const { dialer } = ctx
+
+  const peer = spawnPeer(ctx, 1, T0)
+
+  t.ok(dialer._expiries.has(peer), 'tracked before the dial')
+
+  dialer.refresh(T0)
+  await dialer.flush(T0)
+
+  t.ok(peer.connected, 'dial settled as connected')
+  t.absent(dialer._expiries.has(peer), 'connected peer left the expiration queue')
+})
+
+test('incoming peer is tracked for gc but never queued for dialing', (t) => {
+  const ctx = spawnDialer(t)
+  const { dialer } = ctx
+
+  spawnPeer(ctx, 1, T0) // announced peer, creates the topic queue
+  const peer = dialer.lookup(asKey(2)) // server path: no seen(), no topic
+
+  const queue = dialer._queues.get(toHex(TOPIC))
+
+  t.is(peer._topics.size, 0, 'no topic for an incoming peer')
+  t.absent(queue.peers.has(peer), 'not in the dial queue')
+
+  t.ok(dialer._expiries.has(peer), 'tracked by gc')
+  t.is(dialer._expiries.first(), peer, 'ahead of announced peers, on its grace period')
+})
+
 function spawnDialer(
   t,
   {
@@ -615,56 +784,3 @@ function spawnPeer(ctx, n, lastSeenAt) {
   ctx.dialer.seen({ publicKey: asKey(n) }, TOPIC, lastSeenAt)
   return ctx.dialer.lookup(asKey(n))
 }
-
-test('prioritized peer is dialed past the budget', async (t) => {
-  const want = () => 0
-  const ctx = spawnDialer(t, { handlers: { want } })
-  const { dialer, dialed } = ctx
-
-  spawnPeer(ctx, 1, T0)
-  dialer.seen({ publicKey: asKey(2) }, TOPIC, T0, true)
-
-  await dialer.flush(T0)
-
-  t.alike(
-    dialed.map((p) => p.publicKey[0]),
-    [2]
-  )
-})
-
-test('prioritized peers are captured by flush', async (t) => {
-  const want = () => 0
-  const ctx = spawnDialer(t, { handlers: { want } })
-  const { dialer, dialed } = ctx
-
-  for (let n = 1; n <= 10; n++) {
-    dialer.seen({ publicKey: asKey(n) }, TOPIC, T0, true)
-  }
-
-  await dialer.flush(T0)
-
-  t.is(dialed.length, 10, 'all 10 peers dialed')
-})
-
-test('prioritized peer is not dialed when want() is negative', async (t) => {
-  const ctx = spawnDialer(t, { handlers: { want: () => -1 } })
-  const { dialer, dialed } = ctx
-
-  dialer.seen({ publicKey: asKey(1) }, TOPIC, T0, true)
-
-  await dialer.flush(T0)
-
-  t.is(dialed.length, 0)
-})
-
-test('a peer that comes due during refresh() is scheduled', (t) => {
-  const ctx = spawnDialer(t, { suspended: true })
-  const { dialer } = ctx
-
-  const now = Date.now()
-  const peer = spawnPeer(ctx, 1, now)
-
-  dialer.resume(now - 1) // now read before the peer came due
-
-  t.is(dialer._scheduled, peer._nextAt)
-})
