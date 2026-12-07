@@ -143,7 +143,6 @@ test('suspend/resume', async (t) => {
 
   t.is(ctx.dialed.length, 1, 'aborted dial resumed')
   t.is(ctx.connected.size, 1, 'peer connected')
-  t.ok(dialer._refreshTimer, 'refreshTimer re-armed')
 })
 
 test('Dialer errors are routed to `ondialerror`', async (t) => {
@@ -247,6 +246,7 @@ test('A peer that holds a stable connection and then drops is re-dialed', async 
 
   ctx.connected.delete(toHex(peer.publicKey))
   peer.markDisconnected(true, null, disconnectedAt)
+  dialer.reschedule(peer)
 
   t.is(peer._outboundAttempts, 0, 'stable session reset the ladder')
   t.ok(peer.shouldDial(disconnectedAt), 'peer says re-dial me')
@@ -289,7 +289,7 @@ test('a retry due during a dial is re-scheduled', async (t) => {
   t.teardown(() => dialer.destroy())
 
   dialer.topicEnable(TOPIC)
-  dialer.seen({ publicKey: asKey(1) }, TOPIC)
+  const peer = dialer.seen({ publicKey: asKey(1) }, TOPIC)
 
   await dialer.flush()
   t.is(dials, 1, 'first retry')
@@ -297,7 +297,7 @@ test('a retry due during a dial is re-scheduled', async (t) => {
 
   await done
   t.is(dials, 2, 'second retry')
-  t.absent(dialer._refreshTimer, 'no more work scheduled')
+  t.is(dialer._scheduled, peer.expiresAt, 'schedule for removal')
 })
 
 // TODO: this should be general rule of not dialing;
