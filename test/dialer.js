@@ -613,7 +613,7 @@ test('gc fully releases an expired peer', (t) => {
     t.absent(dialer._expiries.has(peer), `${label}: released from expiries`)
 
     for (const queue of dialer._queues.values()) {
-      t.absent(queue.peers.has(peer), `${label}: released from queue`)
+      t.absent(queue.has(peer), `${label}: released from queue`)
     }
   }
 })
@@ -625,13 +625,13 @@ test('connected peer is removed from the dial queue', async (t) => {
   const peer = spawnPeer(ctx, 1, T0)
   const queue = dialer._queues.get(toHex(TOPIC))
 
-  t.ok(queue.peers.has(peer), 'queued before the dial')
+  t.ok(queue.has(peer), 'queued before the dial')
 
   dialer.refresh(T0)
   await dialer.flush(T0)
 
   t.ok(peer.connected, 'dial settled as connected')
-  t.absent(queue.peers.has(peer), 'connected peer left the dial queue')
+  t.absent(queue.has(peer), 'connected peer left the dial queue')
 })
 
 test('banned peer is removed from the dial queue', (t) => {
@@ -641,12 +641,12 @@ test('banned peer is removed from the dial queue', (t) => {
   const peer = spawnPeer(ctx, 1, T0)
   const queue = dialer._queues.get(toHex(TOPIC))
 
-  t.ok(queue.peers.has(peer), 'queued before the ban')
+  t.ok(queue.has(peer), 'queued before the ban')
 
   peer.setBanned('hammering', T0)
   dialer.reschedule(peer)
 
-  t.absent(queue.peers.has(peer), 'banned peer left the dial queue')
+  t.absent(queue.has(peer), 'banned peer left the dial queue')
 })
 
 test('disconnected peer returns to the dial queue', async (t) => {
@@ -665,7 +665,7 @@ test('disconnected peer returns to the dial queue', async (t) => {
   peer.markDisconnected(true, null, T0 + 1000)
   dialer.reschedule(peer)
 
-  t.ok(queue.peers.has(peer), 'disconnected peer is queued again')
+  t.ok(queue.has(peer), 'disconnected peer is queued again')
 })
 
 test('connected peer is removed from the expiration queue', async (t) => {
@@ -698,7 +698,7 @@ test('incoming peer is tracked for gc but never queued for dialing', (t) => {
   t.is(dialer._queues.size, 2, 'both dial queues are present to check')
 
   for (const queue of dialer._queues.values()) {
-    t.absent(queue.peers.has(peer), 'not in a dial queue')
+    t.absent(queue.has(peer), 'not in a dial queue')
   }
 
   t.ok(dialer._expiries.has(peer), 'tracked by gc')
@@ -734,19 +734,19 @@ test('connected peer leaves every dial queue it was in', async (t) => {
 
   const queues = [dialer._queues.get(toHex(TOPIC)), dialer._queues.get(toHex(OTHER))]
 
-  for (const queue of queues) t.ok(queue.peers.has(peer), 'queued on both topics')
+  for (const queue of queues) t.ok(queue.has(peer), 'queued on both topics')
 
   dialer.refresh(T0)
   await dialer.flush(T0)
 
   t.ok(peer.connected, 'dial settled as connected')
-  for (const queue of queues) t.absent(queue.peers.has(peer), 'left both topics')
+  for (const queue of queues) t.absent(queue.has(peer), 'left both topics')
 
   connected.delete(toHex(peer.publicKey))
   peer.markDisconnected(true, null, T0 + 1000)
   dialer.reschedule(peer)
 
-  for (const queue of queues) t.ok(queue.peers.has(peer), 'requeued on both topics')
+  for (const queue of queues) t.ok(queue.has(peer), 'requeued on both topics')
 })
 
 test('banned peer leaves every dial queue it was in', (t) => {
@@ -760,13 +760,13 @@ test('banned peer leaves every dial queue it was in', (t) => {
 
   const queues = [dialer._queues.get(toHex(TOPIC)), dialer._queues.get(toHex(OTHER))]
 
-  for (const queue of queues) t.ok(queue.peers.has(peer), 'queued on both topics')
+  for (const queue of queues) t.ok(queue.has(peer), 'queued on both topics')
 
   peer.setBanned('hammering', T0)
   dialer.reschedule(peer)
 
   t.is(peer._topics.size, 0, 'ban cleared the topics')
-  for (const queue of queues) t.absent(queue.peers.has(peer), 'left both topics')
+  for (const queue of queues) t.absent(queue.has(peer), 'left both topics')
 })
 
 test('a peer due only for expiry still schedules a wake', (t) => {
