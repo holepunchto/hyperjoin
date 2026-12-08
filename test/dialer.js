@@ -832,6 +832,97 @@ test('flush() is not released by a dial on another topic', async (t) => {
   t.is(flushes, 0, 'flush pending: peer 1 was never attempted')
 })
 
+test('flush() is not released by a dial on another topic (inverse)', async (t) => {
+  const OTHER = b4a.alloc(32, 2)
+  const wants = { [toHex(TOPIC)]: 1, [toHex(OTHER)]: 1 }
+
+  let onConnect = null
+  const connected = new Promise((resolve) => {
+    onConnect = resolve
+  })
+
+  const ctx = spawnDialer(t, {
+    handlers: { want: (topic) => wants[topic] },
+    onsettle: () => onConnect()
+  })
+  const { dialer } = ctx
+
+  dialer.topicEnable(OTHER)
+
+  dialer.seen({ publicKey: asKey(2) }, OTHER, T0) // B's dial is made first
+  const peer1 = dialer.seen({ publicKey: asKey(1) }, TOPIC, T0 - 100)
+  const peer2 = dialer.seen({ publicKey: asKey(2) }, TOPIC, T0) // A's cursor target
+
+  let flushes = 0
+  dialer.flush(T0).then(() => flushes++)
+
+  await connected
+  t.ok(peer2.connected, 'peer 2 connected through topic B')
+  t.is(peer1._outboundAttempts, 0, 'peer 1 was never attempted')
+  t.is(flushes, 0, 'flush pending: peer 1 is still captured')
+})
+
+test('flush() resolves when captured peer is banned', async (t) => {
+  let onConnect = null
+  const connected = new Promise((resolve) => {
+    onConnect = resolve
+  })
+
+  const ctx = spawnDialer(t, {
+    handlers: { want: () => 1 - ctx.connected.size },
+    onsettle: () => onConnect()
+  })
+  const { dialer } = ctx
+
+  dialer.seen({ publicKey: asKey(1) }, TOPIC, T0 - 100) // dials on the budget of 1
+  const peer2 = dialer.seen({ publicKey: asKey(2) }, TOPIC, T0) // budget-skipped
+
+  let flushed = false
+  dialer.flush(T0).then(() => {
+    flushed = true
+  })
+
+  peer2.setBanned('test', T0)
+  dialer.reschedule(peer2)
+
+  await connected
+  for (let i = 0; i < 20; i++) await Promise.resolve()
+
+  t.ok(flushed, 'captured work completed: peer 1 attempted, peer 2 banned')
+})
+
+test('flush() resolves when captured peer connects on another topic', async (t) => {
+  const OTHER = b4a.alloc(32, 2)
+  const wants = { [toHex(TOPIC)]: 0, [toHex(OTHER)]: 1 }
+
+  let onConnect = null
+  const connected = new Promise((resolve) => {
+    onConnect = resolve
+  })
+
+  const ctx = spawnDialer(t, {
+    handlers: { want: (topic) => wants[topic] },
+    onsettle: () => onConnect()
+  })
+  const { dialer } = ctx
+
+  dialer.topicEnable(OTHER)
+
+  dialer.seen({ publicKey: asKey(1) }, TOPIC, T0)
+
+  let flushed = false
+  dialer.flush(T0).then(() => {
+    flushed = true
+  })
+
+  dialer.seen({ publicKey: asKey(1) }, OTHER, T0) // dialed through topic B
+
+  await connected
+  for (let i = 0; i < 20; i++) await Promise.resolve()
+
+  t.ok(flushed, 'captured work completed: the only captured peer connected')
+})
+
 function spawnDialer(
   t,
   {
