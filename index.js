@@ -93,7 +93,7 @@ module.exports = class Replicator extends ReadyResource {
       want: (topic) => {
         if (this._isTearingdown) return -1 // non-dialable-state
 
-        const session = this.sessions.has(topic)
+        const session = this.sessions.get(topic)
         if (session && session.isDiscovering) return 1
 
         // throttle
