@@ -991,3 +991,89 @@ function spawnPeer(ctx, n, lastSeenAt) {
   ctx.dialer.seen({ publicKey: asKey(n) }, TOPIC, lastSeenAt)
   return ctx.dialer.lookup(asKey(n))
 }
+test('scanned peer is dialed past the budget', async (t) => {
+  const SCAN = b4a.alloc(32, 2)
+  const wants = { [toHex(TOPIC)]: 0, [toHex(SCAN)]: 1 }
+  const ctx = spawnDialer(t, { handlers: { want: (topic) => wants[topic] } })
+  const { dialer, dialed } = ctx
+
+  dialer.topicEnable(SCAN)
+
+  spawnPeer(ctx, 1, T0)
+  dialer.seen({ publicKey: asKey(2) }, SCAN, T0)
+
+  await dialer.flush(T0)
+
+  t.alike(
+    dialed.map((p) => p.publicKey[0]),
+    [2]
+  )
+})
+
+test('scanned peers are captured by flush', async (t) => {
+  const SCAN = b4a.alloc(32, 2)
+  const wants = { [toHex(TOPIC)]: 0, [toHex(SCAN)]: 10 }
+  const ctx = spawnDialer(t, { handlers: { want: (topic) => wants[topic] } })
+  const { dialer, dialed } = ctx
+
+  dialer.topicEnable(SCAN)
+
+  for (let n = 1; n <= 10; n++) {
+    dialer.seen({ publicKey: asKey(n) }, SCAN, T0)
+  }
+
+  await dialer.flush(T0)
+
+  t.is(dialed.length, 10, 'all 10 peers dialed')
+})
+
+test('prioritized peer is not dialed when want() returns 0', async (t) => {
+  const ctx = spawnDialer(t, { handlers: { want: () => 0 } })
+  const { dialer, dialed } = ctx
+
+  dialer.seen({ publicKey: asKey(1) }, TOPIC, T0)
+
+  await dialer.flush(T0)
+
+  t.is(dialed.length, 0)
+})
+
+test('a peer that comes due during refresh() is scheduled', (t) => {
+  const ctx = spawnDialer(t, { suspended: true })
+  const { dialer } = ctx
+
+  const now = Date.now()
+  const peer = spawnPeer(ctx, 1, now)
+
+  dialer.resume(now - 1) // now read before the peer came due
+
+  t.is(dialer._scheduled, peer.retryAt)
+})
+
+test('suspend() cancels dials', async (t) => {
+  const ctx = spawnDialer(t, { jitter: 1000 })
+  const { dialer } = ctx
+
+  spawnPeer(ctx, 1)
+  dialer.suspend()
+
+  await new Promise((resolve) => setImmediate(resolve))
+
+  t.is(dialer.inflight, 0)
+})
+
+test('suspend() releases pending flush requests', async (t) => {
+  const ctx = spawnDialer(t, { suspended: true })
+  const { dialer } = ctx
+
+  const now = Date.now()
+  spawnPeer(ctx, 1, now)
+
+  dialer.resume(now - 1) // peer not yet due, not dialed
+  const flushed = dialer.flush(now)
+
+  await dialer.suspend()
+  await flushed
+
+  t.pass()
+})
