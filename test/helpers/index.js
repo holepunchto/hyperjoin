@@ -109,6 +109,7 @@ class TestPeer extends ReadyResource {
     this.replicator = new Replicator(this.store, {
       manual: true,
       autoswarm: true,
+      discoveryStartupDelay: 0,
       dhtFastRetry: 0,
       ...this._opts
     })
