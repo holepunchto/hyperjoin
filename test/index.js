@@ -9,6 +9,7 @@ async function runTests() {
 
   await import('./heuristics.js')
   await import('./dialer.js')
+  await import('./ordered-set.js')
   await import('./peer.js')
   await import('./basic.js')
   await import('./autoswarm.js')

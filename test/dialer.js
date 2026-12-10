@@ -516,6 +516,52 @@ test('flush() settles when a dial makes no attempt', async (t) => {
   t.pass('flush settled')
 })
 
+test('flush() waits for captured peers still waiting for a dial slot', async (t) => {
+  const dials = [] // resolvers, one per started dial
+
+  const ctx = spawnDialer(t, {
+    // one slot: peers 2 and 3 are not yet inflight when flush() snapshots
+    // inflight work, so only its captured peers hold it open
+    maxParallel: 1,
+    suspended: true,
+    handlers: {
+      ondial: () => new Promise((resolve) => dials.push(resolve))
+    }
+  })
+  const { dialer } = ctx
+
+  const T1 = T0 + 1000
+
+  spawnPeer(ctx, 1, T1)
+  spawnPeer(ctx, 2, T1)
+  spawnPeer(ctx, 3, T1)
+
+  dialer.resume(T1)
+
+  let settled = false
+  const flushed = dialer.flush(T1).then(() => {
+    settled = true
+  })
+
+  await tick()
+  t.is(dials.length, 1, 'first peer dialed')
+
+  dials[0]()
+  await tick()
+  t.is(dials.length, 2, 'second peer dialed')
+  t.absent(settled, 'flush waits for peers 2 and 3')
+
+  dials[1]()
+  await tick()
+  t.is(dials.length, 3, 'third peer dialed')
+  t.absent(settled, 'flush waits for peer 3')
+
+  dials[2]()
+  await flushed
+
+  t.pass('flush settled after the last captured peer')
+})
+
 test('a dial interrupted by suspend is re-dialed on resume', async (t) => {
   const dialed = []
   let cancelInflight = null
@@ -1031,6 +1077,11 @@ function spawnPeer(ctx, n, lastSeenAt) {
   ctx.dialer.seen({ publicKey: asKey(n) }, TOPIC, lastSeenAt)
   return ctx.dialer.lookup(asKey(n))
 }
+
+function tick() {
+  return new Promise((resolve) => setImmediate(resolve))
+}
+
 test('scanned peer is dialed past the budget', async (t) => {
   const SCAN = b4a.alloc(32, 2)
   const wants = { [toHex(TOPIC)]: 0, [toHex(SCAN)]: 1 }
