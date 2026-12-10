@@ -93,11 +93,24 @@ module.exports = class Replicator extends ReadyResource {
       want: (topic) => {
         if (this._isTearingdown) return -1 // non-dialable-state
 
+        // prioritize scans
         const session = this.sessions.get(topic)
         if (session && session.isDiscovering) return 1
 
-        // throttle
-        return Math.max(this._minConnections - this.connectionCount, 0)
+        // soft-cap
+        if (this._minConnections - this.connectionCount < 1) return 0
+
+        // equal share per topic
+        const topics = Math.max(this.activeSessions.length, 1)
+
+        const share = Math.max(Math.floor(this._minConnections / topics), 1)
+
+        let have = 0
+        for (const connection of this.connections) {
+          if (connection.info._topics.has(topic)) have++
+        }
+
+        return share - have
       }
     }
 
