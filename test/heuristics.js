@@ -55,7 +55,7 @@ test('unscanned sorted before scanned', (t) => {
   const sorted = sortConnections([
     stub(1, { scanning: true }),
     stub(2)
-  ], T0)
+  ])
 
   t.alike(ids(sorted), [2, 1])
 })
@@ -65,7 +65,7 @@ test('established sorted before scanned rookie', (t) => {
   const sorted = sortConnections([
     stub(1, { scanning: true }),
     stub(2, { survived: 1 })
-  ], T0)
+  ])
 
   t.alike(ids(sorted), [2, 1])
 })
@@ -75,21 +75,18 @@ test('scan protection ends with the discovering session', (t) => {
   const sorted = sortConnections([
     stub(1, { survived: 1 }),
     stub(2, { scanning: false })
-  ], T0)
+  ])
 
   t.alike(ids(sorted), [2, 1])
 })
 
 test('full eviction order', (t) => {
-  const sorted = sortConnections(
-    [
-      stub(1, { survived: 1, scanning: true }),
-      stub(2, { survived: 0, scanning: true }),
-      stub(3, { survived: 1 }),
-      stub(4, { survived: 0 })
-    ],
-    T0
-  )
+  const sorted = sortConnections([
+    stub(1, { survived: 1, scanning: true }),
+    stub(2, { survived: 0, scanning: true }),
+    stub(3, { survived: 1 }),
+    stub(4, { survived: 0 })
+  ])
 
   t.alike(ids(sorted), [4, 3, 2, 1])
 })
