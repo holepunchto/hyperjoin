@@ -90,8 +90,11 @@ module.exports = class Replicator extends ReadyResource {
       isConnected: (key) => this.hasConnection(key),
       canRelay: () => !!this.relayThrough,
       onban: (peer) => this._handleBan(peer),
-      want: () => {
+      want: (topic) => {
         if (this._isTearingdown) return -1 // non-dialable-state
+
+        const session = this.sessions.get(topic)
+        if (session && session.isDiscovering) return 1
 
         // throttle
         return Math.max(this._minConnections - this.connectionCount, 0)
@@ -736,7 +739,7 @@ module.exports = class Replicator extends ReadyResource {
 
       if (nHeuristicEvict > 0) {
         const remaining = Array.from(this.connections).filter((c) => !c.destroying)
-        const sorted = sortConnections(remaining, now)
+        const sorted = sortConnections(remaining)
 
         for (let i = 0; i < nHeuristicEvict; i++) {
           gcConn(sorted[i], ERR_MAXPEERS)

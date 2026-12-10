@@ -1,6 +1,5 @@
 const test = require('brittle')
 const { sortConnections } = require('../lib/heuristics')
-const Peer = require('../lib/peer')
 
 const T0 = Date.now()
 
@@ -10,12 +9,13 @@ function stub(id, props = {}) {
     survived = 0,
     connectedAt = T0,
     lastActivity = T0,
-    scannedAt = -1
+    scanning = false
   } = props
 
-  const info = { scannedAt, isScanning: Peer.prototype.isScanning }
+  const info = { _topics: new Map(scanning ? [['t', T0]] : []) }
+  const replicator = { sessions: new Map(scanning ? [['t', { isDiscovering: true }]] : []) }
 
-  return { id, _survived: survived, connectedAt, lastActivity, info }
+  return { id, _survived: survived, connectedAt, lastActivity, info, replicator }
 }
 
 function ids(connections) {
@@ -53,9 +53,9 @@ test('stalest established sorted first', (t) => {
 test('unscanned sorted before scanned', (t) => {
   // prettier-ignore
   const sorted = sortConnections([
-    stub(1, { scannedAt: T0 }),
+    stub(1, { scanning: true }),
     stub(2)
-  ], T0)
+  ])
 
   t.alike(ids(sorted), [2, 1])
 })
@@ -63,33 +63,30 @@ test('unscanned sorted before scanned', (t) => {
 test('established sorted before scanned rookie', (t) => {
   // prettier-ignore
   const sorted = sortConnections([
-    stub(1, { scannedAt: T0 }),
+    stub(1, { scanning: true }),
     stub(2, { survived: 1 })
-  ], T0)
+  ])
 
   t.alike(ids(sorted), [2, 1])
 })
 
-test('scan expires after a minute', (t) => {
+test('scan protection ends with the discovering session', (t) => {
   // prettier-ignore
   const sorted = sortConnections([
     stub(1, { survived: 1 }),
-    stub(2, { scannedAt: T0 - 60000 })
-  ], T0)
+    stub(2, { scanning: false })
+  ])
 
   t.alike(ids(sorted), [2, 1])
 })
 
 test('full eviction order', (t) => {
-  const sorted = sortConnections(
-    [
-      stub(1, { survived: 1, scannedAt: T0 }),
-      stub(2, { survived: 0, scannedAt: T0 }),
-      stub(3, { survived: 1 }),
-      stub(4, { survived: 0 })
-    ],
-    T0
-  )
+  const sorted = sortConnections([
+    stub(1, { survived: 1, scanning: true }),
+    stub(2, { survived: 0, scanning: true }),
+    stub(3, { survived: 1 }),
+    stub(4, { survived: 0 })
+  ])
 
   t.alike(ids(sorted), [4, 3, 2, 1])
 })
