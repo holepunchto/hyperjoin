@@ -925,6 +925,27 @@ test('flush() settles after its topic is left', async (t) => {
   t.is(result, 'flushed', 'flush settled')
 })
 
+test('peers are dialed in retry order across topics', async (t) => {
+  const OTHER = b4a.alloc(32, 2)
+  const ctx = spawnDialer(t, { suspended: true, maxParallel: 1 })
+  const { dialer, dialed } = ctx
+
+  dialer.topicEnable(OTHER)
+
+  spawnPeer(ctx, 1, T0 - 100) // topic A, due later than peer 3
+  spawnPeer(ctx, 2, T0 - 50)
+  dialer.seen({ publicKey: asKey(3) }, OTHER, T0 - 1000) // earliest, on the late queue
+
+  dialer.resume(T0)
+  await dialer.flush(T0)
+
+  t.alike(
+    dialed.map((p) => p.publicKey[0]),
+    [3, 1, 2],
+    'retry order, not topic insertion order'
+  )
+})
+
 function spawnDialer(
   t,
   {
