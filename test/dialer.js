@@ -906,6 +906,25 @@ test('flush() resolves when the captured peer connects through another topic', a
   t.ok(peer.connected, 'captured work completed by the connect on topic B')
 })
 
+test('flush() settles after its topic is left', async (t) => {
+  const ctx = spawnDialer(t, { maxParallel: 1, handlers: { want: () => 1 } })
+  const { dialer } = ctx
+
+  for (let n = 1; n <= 3; n++) dialer.seen({ publicKey: asKey(n) }, TOPIC, T0)
+  dialer.resume(T0)
+
+  const flushed = dialer.flush(T0)
+  dialer.topicDisable(toHex(TOPIC))
+  dialer.refresh(T0)
+
+  const result = await Promise.race([
+    flushed.then(() => 'flushed'),
+    new Promise((r) => setTimeout(() => r('HANGS'), 10 * 1000))
+  ])
+
+  t.is(result, 'flushed', 'flush settled')
+})
+
 function spawnDialer(
   t,
   {
