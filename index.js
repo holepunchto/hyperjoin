@@ -106,7 +106,7 @@ module.exports = class Replicator extends ReadyResource {
           if (session.active && !session._suspended) topics++
         }
 
-        if (topics === 0) return
+        if (topics === 0) return 0
 
         const share = Math.max(Math.floor(this._minConnections / topics), 1)
 
