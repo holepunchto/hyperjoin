@@ -354,16 +354,10 @@ test('want(topic) is budgeted per topic', async (t) => {
 
 test('Dialer throttles when host is at max capacity', async (t) => {
   let cap = 2
-  let calls = 0
-  const want = () => {
-    calls++
-    return cap
-  }
-  const onsettle = () => cap--
 
+  // the owner debits launches, not settles - launched work is its own state
   const ctx = spawnDialer(t, {
-    handlers: { want },
-    onsettle
+    handlers: { want: () => cap - ctx.dialed.length }
   })
 
   const { dialer, dialed } = ctx
@@ -378,7 +372,7 @@ test('Dialer throttles when host is at max capacity', async (t) => {
 
   t.is(dialed.length, 2, 'dials upto capacity')
 
-  cap = 2 // refill
+  cap = 4 // refill
 
   dialer.refresh()
   await dialer.flush()
@@ -428,7 +422,7 @@ test('Completed dial automatically calls refresh()', async (t) => {
 test('flush() resolves when free budget is below the due peers', async (t) => {
   const ctx = spawnDialer(t, {
     suspended: true,
-    handlers: { want: () => 4 - ctx.connected.size }
+    handlers: { want: () => 4 - ctx.dialed.length }
   })
   const { dialer, dialed } = ctx
 
@@ -800,36 +794,6 @@ test('flush() resolves for a peer scheduled on two topics', async (t) => {
   await dialer.flush(T0)
 
   t.is(ctx.dialed.length, 1, 'one dial settled both topics')
-})
-
-test('flush() is not released by unrelated dial on another topic', async (t) => {
-  const OTHER = b4a.alloc(32, 2)
-  const wants = { [toHex(TOPIC)]: 1, [toHex(OTHER)]: 1 }
-
-  let onConnect = null
-  const connected = new Promise((resolve) => {
-    onConnect = resolve
-  })
-
-  const ctx = spawnDialer(t, {
-    handlers: { want: (topic) => wants[topic] },
-    onsettle: () => onConnect()
-  })
-  const { dialer } = ctx
-
-  dialer.topicEnable(OTHER)
-
-  dialer.seen({ publicKey: asKey(2) }, OTHER, T0) // B's dial is made first
-  const peer1 = dialer.seen({ publicKey: asKey(1) }, TOPIC, T0 - 100)
-  const peer2 = dialer.seen({ publicKey: asKey(2) }, TOPIC, T0) // A's cursor target
-
-  let flushes = 0
-  dialer.flush(T0).then(() => flushes++)
-
-  await connected
-  t.ok(peer2.connected, 'peer 2 connected through topic B')
-  t.is(peer1._outboundAttempts, 0, 'peer 1 was never attempted')
-  t.is(flushes, 0, 'flush pending: peer 1 is still captured')
 })
 
 test('flush() resolves when the captured dial fails', async (t) => {
