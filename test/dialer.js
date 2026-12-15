@@ -946,7 +946,7 @@ test('peers are dialed in retry order across topics', async (t) => {
   )
 })
 
-test.solo('gc releases a queue with its last peer', (t) => {
+test('gc releases a queue with its last peer', (t) => {
   const ctx = spawnDialer(t)
   const { dialer } = ctx
 
@@ -958,6 +958,20 @@ test.solo('gc releases a queue with its last peer', (t) => {
 
   t.is(dialer.peers.size, 0, 'peer collected')
   t.is(dialer._queues.size, 0, 'queue released with it')
+})
+
+test('a disabled topic does not schedule retry wakes', (t) => {
+  const ctx = spawnDialer(t, { suspended: true })
+  const { dialer } = ctx
+
+  const peer = spawnPeer(ctx, 1, T0)
+  peer.markAttempt(true)(true, 'ETIMEDOUT', T0) // retryAt moves past now
+  dialer.reschedule(peer)
+
+  dialer.topicDisable(TOPIC)
+  dialer.resume(T0)
+
+  t.is(dialer._scheduled, peer.expiresAt, 'only the expiry wake armed')
 })
 
 function spawnDialer(
