@@ -946,6 +946,20 @@ test('peers are dialed in retry order across topics', async (t) => {
   )
 })
 
+test.solo('gc releases a queue with its last peer', (t) => {
+  const ctx = spawnDialer(t)
+  const { dialer } = ctx
+
+  const peer = spawnPeer(ctx, 1, T0)
+
+  t.is(dialer._queues.size, 1, 'queue created')
+
+  dialer.refresh(peer.expiresAt)
+
+  t.is(dialer.peers.size, 0, 'peer collected')
+  t.is(dialer._queues.size, 0, 'queue released with it')
+})
+
 function spawnDialer(
   t,
   {
