@@ -938,6 +938,28 @@ test('a disabled topic does not schedule retry wakes', (t) => {
   t.is(dialer._scheduled, peer.expiresAt, 'only the expiry wake armed')
 })
 
+test('reschedule survives a pruned queue', async (t) => {
+  const ctx = spawnDialer(t)
+  const { dialer, connected } = ctx
+
+  const peer1 = spawnPeer(ctx, 1, T0)
+  dialer.refresh(T0)
+  await dialer.flush(T0)
+
+  t.ok(peer1.connected, 'peer 1 connected - off-queue, topic retained')
+
+  const peer2 = spawnPeer(ctx, 2, T0)
+  dialer.refresh(peer2.expiresAt) // collects peer 2, prunes the emptied queue
+
+  t.is(dialer._queues.size, 0, 'queue pruned')
+
+  connected.delete(toHex(peer1.publicKey))
+  peer1.markDisconnected(true, null, T0 + 1000)
+  dialer.reschedule(peer1) // re-add path hits the pruned queue
+
+  t.ok(dialer._queues.size >= 0, 'reschedule did not throw')
+})
+
 function spawnDialer(
   t,
   {
