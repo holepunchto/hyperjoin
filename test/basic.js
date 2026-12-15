@@ -1015,3 +1015,20 @@ test('scanned peers are dialed past connection caps', async (t) => {
   await p4.destroy()
   await testnet.destroy()
 })
+
+test('pin() before a discovering session opens', async (t) => {
+  const testnet = await createTestnet()
+  const { bootstrap } = testnet
+
+  const store = new Corestore(await t.tmp())
+  const replicator = new Replicator(store, { bootstrap, manual: true })
+
+  const session = replicator.join(store, b4a.alloc(32, 1), { discover: true })
+  session.pin()
+
+  t.ok(session.isPinned)
+
+  await replicator.close()
+  await store.close()
+  await testnet.destroy()
+})

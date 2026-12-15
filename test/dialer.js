@@ -659,7 +659,7 @@ test('disconnected peer returns to the dial queue', async (t) => {
   peer.markDisconnected(true, null, T0 + 1000)
   dialer.reschedule(peer)
 
-  t.ok(queue.has(peer), 'disconnected peer is queued again')
+  t.ok(dialer._queues.get(toHex(TOPIC)).has(peer), 'disconnected peer is queued again')
 })
 
 test('connected peer is removed from the expiration queue', async (t) => {
@@ -740,7 +740,9 @@ test('connected peer leaves every dial queue it was in', async (t) => {
   peer.markDisconnected(true, null, T0 + 1000)
   dialer.reschedule(peer)
 
-  for (const queue of queues) t.ok(queue.has(peer), 'requeued on both topics')
+  for (const topic of [TOPIC, OTHER]) {
+    t.ok(dialer._queues.get(toHex(topic)).has(peer), 'requeued on both topics')
+  }
 })
 
 test('banned peer leaves every dial queue it was in', (t) => {
