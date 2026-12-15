@@ -960,6 +960,18 @@ test('reschedule survives a pruned queue', async (t) => {
   t.ok(dialer._queues.size >= 0, 'reschedule did not throw')
 })
 
+test('a queue emptied by connect is released', async (t) => {
+  const ctx = spawnDialer(t)
+  const { dialer } = ctx
+
+  const peer = spawnPeer(ctx, 1, T0)
+  dialer.refresh(T0)
+  await dialer.flush(T0)
+
+  t.ok(peer.connected, 'the only peer connected')
+  t.is(dialer._queues.size, 0, 'empty queue released')
+})
+
 function spawnDialer(
   t,
   {
