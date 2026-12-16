@@ -1032,3 +1032,26 @@ test('pin() before a discovering session opens', async (t) => {
   await store.close()
   await testnet.destroy()
 })
+
+test('suspend() does not wait for unannounce retries on a dead network', async (t) => {
+  const testnet = await createTestnet()
+  const { bootstrap } = testnet
+
+  const p1 = await spawnPeer(t, { bootstrap, seed: seedA })
+  const start = Date.now()
+
+  p1.replicator.presuspend() // begin unannounce
+  await testnet.destroy() // network gone
+
+  const suspended = p1.replicator.suspend()
+
+  const result = await Promise.race([
+    suspended.then(() => 'suspended'),
+    new Promise((resolve) => setTimeout(() => resolve('HANG'), 5000))
+  ])
+
+  t.is(result, 'suspended', 'suspend is best effort on a dead network')
+  t.comment('deadnet suspension', Date.now() - start)
+
+  await p1.destroy()
+})
