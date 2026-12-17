@@ -32,13 +32,13 @@ test('sightings push expireAt', (t) => {
 
   const expiresAt = peer.expiresAt
 
-  t.ok(!peer.isExpired(expiresAt), 'retained at the boundary')
-  t.ok(peer.isExpired(expiresAt + 1), 'expired past it')
+  t.ok(!peer.isExpired(expiresAt - 1), 'retained until the boundary')
+  t.ok(peer.isExpired(expiresAt), 'expired at it')
 
   peer.observe(TOPIC, T0 + 1000)
 
   t.is(peer.expiresAt, expiresAt + 1000, 'window pushed by the sighting')
-  t.ok(!peer.isExpired(expiresAt + 1), 'no longer expired')
+  t.ok(!peer.isExpired(expiresAt), 'no longer expired')
 })
 
 test('attempt failure increases retryAt', (t) => {
@@ -181,8 +181,8 @@ test('gc: disconnected peer expires', (t) => {
   peer.markConnected(false, T0)
   peer.markDisconnected(false, null, T0 + 100)
 
-  t.ok(!peer.isExpired(peer.expiresAt), 'retained at the boundary')
-  t.ok(peer.isExpired(peer.expiresAt + 1), 'expired')
+  t.ok(!peer.isExpired(peer.expiresAt - 1), 'retained until the boundary')
+  t.ok(peer.isExpired(peer.expiresAt), 'expired at it')
 })
 
 test('gc: banned peer retained longer', (t) => {
@@ -196,9 +196,9 @@ test('gc: banned peer retained longer', (t) => {
   t.is(banned.isBanned, true)
 
   t.ok(banned.expiresAt > seen.expiresAt, 'retained past the sighting window')
-  t.ok(!banned.isExpired(banned.expiresAt), 'retained at the boundary')
+  t.ok(!banned.isExpired(banned.expiresAt - 1), 'retained until the boundary')
   t.ok(!banned.shouldDial(T0), 'banned peers are not dialed')
-  t.ok(banned.isExpired(banned.expiresAt + 1), 'expired')
+  t.ok(banned.isExpired(banned.expiresAt), 'expired at it')
 })
 
 test('A peer that holds a stable connection and then drops is re-dialed', (t) => {
