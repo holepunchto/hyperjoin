@@ -1,6 +1,7 @@
 const test = require('brittle')
 const b4a = require('b4a')
 const { spawnSwarm } = require('./helpers')
+const { timeout } = require('./helpers/backports')
 const { toHex } = b4a
 
 test('autoswarm: all topics pinned (hyperswarm mode)', async (t) => {
@@ -431,4 +432,48 @@ test('discovery: forwards the peer limit', async (t) => {
 
   t.is(limited.discovery.limit, 1)
   t.is(unlimited.discovery.limit, Infinity)
+})
+
+test('manual: deferred discovery starts when its delay ends, without another refresh', async (t) => {
+  const swarm = await spawnSwarm(t)
+  t.teardown(() => swarm.close())
+
+  const p1 = await swarm.spawnPeer({ discoveryStartupDelay: 100 })
+  const p2 = await swarm.spawnPeer()
+  await swarm.flush() // both listening
+
+  const topic = b4a.alloc(32, 0x5)
+  await p2.join(topic, { pin: true })
+  await p2.replicator.refresh()
+  await p2.replicator.flush()
+
+  const connected = new Promise((resolve) => p1.replicator.once('connected', () => resolve(true)))
+  const session = await p1.join(topic, { discover: true })
+  await p1.replicator.refresh()
+
+  t.ok(session.isDiscovering)
+  t.is(p1.replicator.stats.dht.lookup, 0, 'start is delayed')
+
+  const ok = await Promise.race([connected, timeout(3000).then(() => false)])
+
+  t.ok(p1.replicator.stats.dht.lookup > 0, 'looked up once the delay ended')
+  t.ok(ok, 'connected')
+})
+
+test('manual: deferred autostart announces when its delay ends, without another refresh', async (t) => {
+  const swarm = await spawnSwarm(t)
+  t.teardown(() => swarm.close())
+
+  const p1 = await swarm.spawnPeer({ autoStartupDelay: 100 })
+  await p1.replicator.flush()
+
+  const session = await p1.join(b4a.alloc(32, 0x6))
+  await p1.replicator.refresh()
+
+  t.ok(session.isAuto)
+  t.is(session.announce, false, 'announce is delayed')
+
+  await timeout(1000)
+
+  t.is(session.announce, true, 'announces once the delay ended')
 })

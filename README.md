@@ -142,7 +142,7 @@ Join topic, returns `ReplicatorSession`.
 
 Invokes topic-rotation, applies state transitions, then finally runs garbage-collector.
 
-Manual replicators take no actions unless refresh is called.
+Manual replicators have no refresh interval, so call refresh after changes. Sessions already started still apply on their own once the server listens and when a deferred start is due.
 
 ### `await rep.flush()`
 

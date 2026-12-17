@@ -829,10 +829,7 @@ test('pinned session announces only once the server is listening', async (t) => 
   await replicator.flush()
 
   t.is(replicator.listening, true)
-
-  await replicator.refresh()
-
-  t.is(session.discovery.announce, true, 'announced after listening')
+  t.is(session.discovery.announce, true, 'announced once listening, without another refresh')
 
   await replicator.close()
   await store.close()

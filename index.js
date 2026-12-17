@@ -235,7 +235,13 @@ module.exports = class Replicator extends ReadyResource {
       await this.server.listen(this.keyPair)
       this.listening = true
 
-      if (!this._manual) await this.refresh()
+      if (this._manual) {
+        // pinned sessions wait for this, only apply sessions already started
+        const sessions = [...this.sessions.values()].filter((s) => !s.closing)
+        await Promise.all(sessions.map((s) => s.refresh()))
+      } else {
+        await this.refresh()
+      }
     } catch (err) {
       safetyCatch(err)
     }
