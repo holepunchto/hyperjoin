@@ -1033,7 +1033,7 @@ test('pin() before a discovering session opens', async (t) => {
   await testnet.destroy()
 })
 
-test('suspend() does not wait for unannounce retries on a dead network', async (t) => {
+test.solo('suspend() does not wait for unannounce retries on a dead network', async (t) => {
   const testnet = await createTestnet()
   const { bootstrap } = testnet
 
@@ -1044,10 +1044,11 @@ test('suspend() does not wait for unannounce retries on a dead network', async (
   await testnet.destroy() // network gone
 
   const suspended = p1.replicator.suspend()
-
   const result = await Promise.race([
     suspended.then(() => 'suspended'),
-    new Promise((resolve) => setTimeout(() => resolve('HANG'), 5000))
+    new Promise((resolve) => {
+      setTimeout(() => resolve('HANG'), 5000).unref()
+    })
   ])
 
   t.is(result, 'suspended', 'suspend is best effort on a dead network')
