@@ -1033,6 +1033,23 @@ test('pin() before a discovering session opens', async (t) => {
   await testnet.destroy()
 })
 
+test('close() before a discovering session opens', async (t) => {
+  const testnet = await createTestnet()
+  const { bootstrap } = testnet
+
+  const store = new Corestore(await t.tmp())
+  const replicator = new Replicator(store, { bootstrap, manual: true })
+
+  const session = replicator.join(store, b4a.alloc(32, 1), { discover: true })
+  await session.close()
+
+  t.pass('close settled')
+
+  await replicator.close()
+  await store.close()
+  await testnet.destroy()
+})
+
 test('suspend() does not wait for unannounce retries on a dead network', async (t) => {
   const testnet = await createTestnet()
   const { bootstrap } = testnet
@@ -1055,4 +1072,77 @@ test('suspend() does not wait for unannounce retries on a dead network', async (
   t.comment('deadnet suspension', Date.now() - start)
 
   await p1.destroy()
+})
+
+test('bump() before a discovering session opens', async (t) => {
+  const testnet = await createTestnet()
+  const { bootstrap } = testnet
+
+  const store = new Corestore(await t.tmp())
+  const replicator = new Replicator(store, { bootstrap, manual: true })
+
+  const session = replicator.join(store, b4a.alloc(32, 1), { discover: true })
+  session.bump(1)
+
+  t.pass('bump did not throw')
+
+  await session.close()
+  await replicator.close()
+  await store.close()
+  await testnet.destroy()
+})
+
+test('session api settles on a session closed before opening', async (t) => {
+  const testnet = await createTestnet()
+  const { bootstrap } = testnet
+
+  const store = new Corestore(await t.tmp())
+  const replicator = new Replicator(store, { bootstrap, manual: true })
+
+  const session = replicator.join(store, b4a.alloc(32, 1), { discover: true })
+  const closing = session.close()
+  closing.catch(() => {})
+
+  await session.refresh()
+  await session.flush()
+  await session.suspend()
+  await session.resume()
+  await closing
+
+  t.pass('refresh, flush, suspend and resume settled')
+
+  await replicator.close()
+  await store.close()
+  await testnet.destroy()
+})
+
+test('suspend() resolves after replacing a session that closed before opening', async (t) => {
+  const testnet = await createTestnet()
+  const { bootstrap } = testnet
+
+  const store = new Corestore(await t.tmp())
+  const replicator = new Replicator(store, {
+    bootstrap,
+    manual: true,
+    discoveryStartupDelay: 0
+  })
+
+  const topic = b4a.alloc(32, 1)
+
+  const session = replicator.join(store, topic, { discover: true })
+  const closing = session.close() // before the session opens
+  closing.catch(() => {})
+
+  const replacement = replicator.join(store, topic, { discover: true })
+  await replacement.ready()
+  await replicator.refresh() // queue a discovery cycle behind the replaced session
+
+  await closing.catch(() => {})
+
+  await replicator.suspend()
+  t.pass('suspend resolved')
+
+  await replicator.close()
+  await store.close()
+  await testnet.destroy()
 })
