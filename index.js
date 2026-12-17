@@ -289,7 +289,6 @@ module.exports = class Replicator extends ReadyResource {
     const suspending = [this.dialer.suspend()]
 
     this._cancelInflight()
-    await this.flush()
 
     suspending.push(this.server.suspend({ log }))
 
