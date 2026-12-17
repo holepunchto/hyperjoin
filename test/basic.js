@@ -1033,7 +1033,7 @@ test('pin() before a discovering session opens', async (t) => {
   await testnet.destroy()
 })
 
-test.solo('suspend() does not wait for unannounce retries on a dead network', async (t) => {
+test('suspend() does not wait for unannounce retries on a dead network', async (t) => {
   const testnet = await createTestnet()
   const { bootstrap } = testnet
 
