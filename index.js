@@ -901,7 +901,6 @@ module.exports = class Replicator extends ReadyResource {
     else this._distribution.delete(topic)
   }
 
-
   // @deprecated
   async setAutoswarm(enabled) {
     if (this._autoswarm === enabled) return
