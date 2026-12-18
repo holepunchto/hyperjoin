@@ -109,11 +109,7 @@ module.exports = class Replicator extends ReadyResource {
         if (topics === 0) return 0
 
         const share = Math.max(Math.floor(this._minConnections / topics), 1)
-
-        let have = 0
-        for (const connection of this.connections) {
-          if (connection.info._topics.has(topic)) have++
-        }
+        const have = this._distribution.get(topic) || 0
 
         return share - have
       }
@@ -147,6 +143,7 @@ module.exports = class Replicator extends ReadyResource {
     this.sessions = new Map() // hex(discoveryKey) -> Session
     this.inbound = new Map() // hex(peerId) -> Connection
     this.outbound = new Map() // hex(peerId) -> Connection
+    this._distribution = new Map() // hex(topic) => number
 
     this._inflight = new Set() // hex(peerId), dedup in-flight dials
     this._inflightCancel = new Set() // cancelCallbacks
@@ -891,6 +888,19 @@ module.exports = class Replicator extends ReadyResource {
       pool[i]._autoStart(now)
     }
   }
+
+  _incrementTopic(topic) {
+    const n = this._distribution.get(topic) || 0
+    this._distribution.set(topic, n + 1)
+  }
+
+  _decrementTopic(topic) {
+    const n = this._distribution.get(topic) || 0
+
+    if (n > 1) this._distribution.set(topic, n - 1)
+    else this._distribution.delete(topic)
+  }
+
 
   // @deprecated
   async setAutoswarm(enabled) {
