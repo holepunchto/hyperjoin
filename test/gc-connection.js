@@ -185,3 +185,206 @@ test('overlapping gc evicts down to maxConnections only', async (t) => {
   for (const peer of peers) await peer.destroy()
   await testnet.destroy()
 })
+
+test('distribution: counted on connect, released on disconnect', async (t) => {
+  const swarm = await spawnSwarm(t)
+
+  const topicA = b4a.alloc(32, 0xa)
+
+  const a1 = await swarm.spawnPeer({ autoswarm: false })
+  await a1.join(topicA, { pin: true })
+
+  await swarm.refresh()
+  await swarm.flush()
+
+  const subject = await swarm.spawnPeer({ autoswarm: false })
+  const rep = subject.replicator
+
+  await subject.join(topicA, { pin: true, server: false })
+  await swarm.refresh()
+  await swarm.flush()
+
+  t.is(rep.connectionCount, 1, 'connected')
+  t.is(rep._distribution.get(toHex(topicA)), 1, 'topic counted on connect')
+
+  const closed = onceEvent(rep, 'disconnected')
+  await a1.destroy()
+  await closed
+
+  t.is(rep._distribution.has(toHex(topicA)), false, 'released by the last peer on disconnect')
+
+  await swarm.close()
+})
+
+test('distribution: connected+seen peer counted and released', async (t) => {
+  const swarm = await spawnSwarm(t)
+
+  const topicA = b4a.alloc(32, 0xa)
+  const topicB = b4a.alloc(32, 0xb)
+
+  const r1 = await swarm.spawnPeer({ autoswarm: false })
+  await r1.join(topicA, { pin: true })
+  await r1.join(topicB, { pin: true })
+
+  await swarm.refresh()
+  await swarm.flush()
+
+  const subject = await swarm.spawnPeer({ autoswarm: false })
+  const rep = subject.replicator
+
+  // connect through topic B only
+  await subject.join(topicB, { pin: true, server: false })
+  await swarm.refresh()
+  await swarm.flush()
+
+  t.is(rep._distribution.get(toHex(topicB)), 1, 'topic B counted on connect')
+  t.is(rep._distribution.has(toHex(topicA)), false, 'topic A unknown')
+
+  // discover the same peer on topic A mid-connection
+  await subject.join(topicA, { pin: true, server: false })
+  await swarm.refresh()
+  await swarm.flush()
+
+  t.is(rep._distribution.get(toHex(topicA)), 1, 'topic A counted during runtime')
+
+  const closed = onceEvent(rep, 'disconnected')
+  await r1.destroy()
+  await closed
+
+  t.is(rep._distribution.has(toHex(topicA)), false, 'topic A released')
+  t.is(rep._distribution.has(toHex(topicB)), false, 'topic B released')
+
+  await swarm.close()
+})
+
+test('distribution: survives topic removal while its peers stay connected', async (t) => {
+  const swarm = await spawnSwarm(t)
+
+  const topicA = b4a.alloc(32, 0xa)
+
+  const r1 = await swarm.spawnPeer({ autoswarm: false })
+  await r1.join(topicA, { pin: true })
+
+  await swarm.refresh()
+  await swarm.flush()
+
+  const subject = await swarm.spawnPeer({ autoswarm: false })
+  const rep = subject.replicator
+
+  const session = await subject.join(topicA, { pin: true, server: false })
+  await swarm.refresh()
+  await swarm.flush()
+
+  t.is(rep._distribution.get(toHex(topicA)), 1, 'topic counted')
+
+  await session.destroy() // the topic is removed while the connection lives
+
+  t.is(rep._distribution.get(toHex(topicA)), 1, 'passive connection stays counted')
+
+  const closed = onceEvent(rep, 'disconnected')
+  await r1.destroy()
+  await closed
+
+  t.is(rep._distribution.has(toHex(topicA)), false, 'released by the last disconnect')
+
+  await swarm.close()
+})
+
+test('distribution: counter does not leak on ban', async (t) => {
+  const swarm = await spawnSwarm(t)
+
+  const topicA = b4a.alloc(32, 0xa)
+
+  const r1 = await swarm.spawnPeer({ autoswarm: false })
+  await r1.join(topicA, { pin: true })
+
+  await swarm.refresh()
+  await swarm.flush()
+
+  const subject = await swarm.spawnPeer({ autoswarm: false })
+  const rep = subject.replicator
+
+  await subject.join(topicA, { pin: true, server: false })
+  await swarm.refresh()
+  await swarm.flush()
+
+  t.is(rep._distribution.get(toHex(topicA)), 1, 'topic counted')
+
+  const connection = rep.getConnection(r1.replicator.peerId)
+  connection.info.setBanned('test')
+
+  const closed = onceEvent(rep, 'disconnected')
+  connection.destroy()
+  await closed
+
+  t.is(rep._distribution.has(toHex(topicA)), false, 'released despite the ban clearing _topics')
+
+  await swarm.close()
+})
+
+test('distribution: counter equals slow walk', async (t) => {
+  const swarm = await spawnSwarm(t)
+
+  const topicA = b4a.alloc(32, 0xa)
+  const topicB = b4a.alloc(32, 0xb)
+
+  const r1 = await swarm.spawnPeer({ autoswarm: false })
+  await r1.join(topicA, { pin: true })
+  await r1.join(topicB, { pin: true })
+
+  const r2 = await swarm.spawnPeer({ autoswarm: false })
+  await r2.join(topicA, { pin: true })
+
+  await swarm.refresh()
+  await swarm.flush()
+
+  const subject = await swarm.spawnPeer({ autoswarm: false })
+  const rep = subject.replicator
+
+  await subject.join(topicA, { pin: true, server: false })
+  await swarm.refresh()
+  await swarm.flush()
+
+  t.is(rep.connectionCount, 2, 'connected to both')
+  t.alike(rep._distribution, walk(rep), 'after connect')
+
+  const sessionB = await subject.join(topicB, { pin: true, server: false })
+  await swarm.refresh()
+  await swarm.flush()
+
+  t.alike(rep._distribution, walk(rep), 'after a late sighting')
+
+  await sessionB.destroy()
+
+  t.alike(rep._distribution, walk(rep), 'after topic removal')
+
+  const banned = rep.getConnection(r2.replicator.peerId)
+  banned.info.setBanned('test')
+
+  t.alike(rep._distribution, walk(rep), 'after a mid-connection ban')
+
+  const r2closed = onceEvent(rep, 'disconnected')
+  banned.destroy()
+  await r2closed
+
+  t.alike(rep._distribution, walk(rep), 'after the banned peer closed')
+
+  const r1closed = onceEvent(rep, 'disconnected')
+  await r1.destroy()
+  await r1closed
+
+  t.is(rep._distribution.size, 0, 'no entries after the last disconnect')
+
+  await swarm.close()
+})
+
+function walk(rep) {
+  const have = new Map()
+  for (const connection of rep.connections) {
+    for (const topic of connection.info._topics.keys()) {
+      const n = have.get(topic) || 0
+      have.set(topic, n + 1)
+    }
+  }
+  return have
+}
