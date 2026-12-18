@@ -11,6 +11,7 @@ async function runTests() {
   await import('./dialer.js')
   await import('./peer.js')
   await import('./basic.js')
+  await import('./budget.js')
   await import('./autoswarm.js')
   await import('./stats.js')
   await import('./presuspend.js')
