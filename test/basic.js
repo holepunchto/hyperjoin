@@ -1140,3 +1140,29 @@ test('suspend() resolves after replacing a session that closed before opening', 
   await store.close()
   await testnet.destroy()
 })
+
+test('a scanned link stays protected once its session is pinned', async (t) => {
+  const store = new Corestore(await t.tmp())
+  const rep = new Replicator(store, { bootstrap: [], minConnections: 1, maxConnections: 1 })
+
+  const session = rep.join(store.session(), b4a.alloc(32, 1), { discover: true })
+  await session.ready()
+  session._onpeer({ publicKey: b4a.alloc(32, 2) }) // found by the scan
+  session.pin()
+
+  const evicted = []
+  for (const n of [2, 3]) {
+    const info = rep.dialer.lookup(b4a.alloc(32, n))
+    const destroy = () => evicted.push(n)
+    rep.outbound.set(toHex(info.publicKey), { info, replicator: rep, isIdle: () => false, destroy })
+  }
+  rep.outbound.get(toHex(b4a.alloc(32, 3)))._survived = 1 // established
+
+  await rep._gc()
+
+  t.alike(evicted, [3], 'the pinned scan keeps its link')
+
+  rep.outbound.clear()
+  await rep.close()
+  await store.close()
+})
