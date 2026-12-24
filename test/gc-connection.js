@@ -378,6 +378,50 @@ test('distribution: counter equals slow walk', async (t) => {
   await swarm.close()
 })
 
+test('gc evicts a spare connection before the only one of a topic', async (t) => {
+  const swarm = await spawnSwarm(t)
+
+  const open = b4a.alloc(32, 0xa)
+  const background = b4a.alloc(32, 0xb)
+
+  const only = await swarm.spawnPeer({ autoswarm: false })
+  await only.join(background, { pin: true })
+
+  const spare1 = await swarm.spawnPeer({ autoswarm: false })
+  await spare1.join(open, { pin: true })
+
+  const spare2 = await swarm.spawnPeer({ autoswarm: false })
+  await spare2.join(open, { pin: true })
+
+  await swarm.refresh()
+  await swarm.flush()
+
+  const subject = await swarm.spawnPeer({ autoStartupDelay: 0 })
+  const rep = subject.replicator
+
+  const session = await subject.join(background, { server: false })
+  await swarm.refresh()
+  await swarm.flush()
+
+  await subject.join(open, { pin: true, server: false })
+  await swarm.refresh()
+  await swarm.flush()
+
+  await swarm.propagateWriters()
+
+  t.is(session.isAuto, true, 'background is not pinned')
+  t.is(rep._distribution.get(toHex(open)), 2, 'open has a spare')
+  t.is(rep._distribution.get(toHex(background)), 1, 'background has one')
+
+  rep._maxConnections = 2
+  await rep._gc()
+
+  t.is(rep.connectionCount, 2, 'evicted one')
+  t.ok(rep.getConnection(only.replicator.peerId), 'background keeps its only connection')
+
+  await swarm.close()
+})
+
 function walk(rep) {
   const have = new Map()
   for (const connection of rep.connections) {

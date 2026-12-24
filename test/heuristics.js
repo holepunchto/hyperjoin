@@ -18,7 +18,7 @@ function stub(id, props = {}) {
   for (let i = 0; i < pinned; i++) sessions.set('pin' + i, { isDiscovering: false, isPinned: true })
 
   const info = { _topics: new Map(sessions) }
-  const replicator = { sessions }
+  const replicator = { sessions, _distribution: new Map() }
 
   return { id, _survived: survived, connectedAt, lastActivity, info, replicator }
 }
